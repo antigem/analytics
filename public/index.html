@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="AntiGem audience reports, release adoption and how we measure active devices.">
+  <title>AntiGem · Audience</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/dashboard.js"></script>
+</head>
+<body>
+  <header><div class="wrap nav">
+    <a class="brand" href="https://github.com/antigem/antigem" aria-label="AntiGem on GitHub">
+      <svg width="33" height="33" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <path fill="currentColor" fill-rule="evenodd" d="M18 1 34 26 24 34H12L2 26 18 1Zm0 8L8 25l5 4h10l5-4L18 9Zm0 8 5 8H13l5-8Z"/>
+      </svg>AntiGem
+    </a>
+    <nav aria-label="About this report"><a href="#method">Method</a><a href="https://github.com/antigem/analytics">Source ↗</a></nav>
+  </div></header>
+  <main class="wrap">
+    <section class="intro">
+      <div><p class="eyebrow">Open statistics</p><h1>AntiGem audience</h1>
+      <p class="muted">Activity, release adoption and countries among participating devices.</p></div>
+      <div id="tools" hidden>
+        <button id="download">Export CSV</button>
+        <button id="print">Print / PDF</button>
+      </div>
+    </section>
+    <div id="notice" class="panel" role="status"><strong id="title">Loading reports…</strong><p id="reason" class="muted"></p>
+      <button id="retry" hidden>Retry</button>
+    </div>
+    <div id="report" hidden>
+      <p id="stamp"></p>
+      <div class="metrics panel">
+        <section><h2>Daily active</h2><strong id="daily"></strong><span id="dayLabel"></span></section>
+        <section><h2>Weekly active</h2><strong id="weekly"></strong><span id="weekLabel"></span></section>
+        <section><h2>30-day active</h2><strong id="rolling"></strong><span id="rollingLabel"></span></section>
+        <section><h2>Devices seen</h2><strong id="known"></strong><span id="since"></span></section>
+      </div>
+      <section class="panel trend">
+        <div class="row"><h2>Activity over time</h2><div class="controls">
+          <select id="metric" aria-label="Metric"><option value="active">Daily active</option><option value="weekly">Weekly active</option><option value="monthly">30-day active</option><option value="fresh">First seen</option></select>
+          <select id="range" aria-label="Chart window"><option>7 days</option><option selected>30 days</option><option>90 days</option></select>
+        </div></div>
+        <p id="delta" class="muted"></p>
+        <svg id="graph" role="img" aria-label="Time series. Values are listed in the table below."></svg>
+        <details><summary>Daily values</summary><div class="scroll">
+          <table><thead><tr><th>UTC date</th><th>Daily</th><th>7 days</th><th>30 days</th><th>First seen</th></tr></thead><tbody id="values"></tbody></table>
+        </div></details>
+      </section>
+      <div class="row periods"><h2>Audience breakdown</h2><select aria-label="Report period" id="period"></select></div>
+      <p class="muted" id="summary"></p>
+      <div class="grid">
+        <section class="panel"><h2>Countries</h2><div id="countries"></div></section>
+        <div class="stack">
+          <section class="panel"><h2>App versions</h2><div id="versions"></div></section>
+          <section class="panel"><h2>Platforms</h2><div id="platforms"></div></section>
+        </div>
+      </div>
+      <div class="row refs"><a id="document">View report JSON ↗</a><a href="https://github.com/antigem/analytics/releases">Dated releases ↗</a></div>
+    </div>
+    <section id="method">
+      <p class="eyebrow">Method</p>
+      <h2>How to read these figures</h2>
+      <p>A participating device profile counts once if it checks in while AntiGem is open during the selected UTC period. Its last reported version and approximate network country in that period determine its group. A VPN can change that country.</p>
+      <p>First seen means the service received its first check-in from that device. The total includes known inactive profiles. Deletion, offline use, resets, missing reports, multiple devices and voluntary participation all affect the figures. These counts cannot establish unique people, installed copies or sponsor impressions.</p>
+      <p>Small groups are combined or withheld. A dash means a value is unavailable or withheld. Early windows can cover fewer than seven or thirty days. Check-ins are self-reported and cannot independently prove audience size.</p>
+      <a href="https://github.com/antigem/analytics/blob/main/docs/protocol.md">Data and retention policy ↗</a>
+    </section>
+  </main>
+  <footer class="wrap"><a href="https://github.com/antigem/antigem#github-downloads">GitHub downloads ↗</a><a href="https://github.com/antigem/analytics/issues">Report an issue ↗</a></footer>
+</body>
+</html>

@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+wrangler.remote.json
+*.sqlite*
+*.log
+coverage/
+archive/
+.DS_Store

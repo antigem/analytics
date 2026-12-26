@@ -1,0 +1,53 @@
+name: Archive public reports
+
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+    inputs:
+      day:
+        description: Closed UTC day YYYY-MM-DD (defaults to yesterday)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: public-archive
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    if: github.repository == 'antigem/analytics' && github.ref == 'refs/heads/main' && vars.PUBLISH_REPORTS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch only closed, disclosure-controlled data
+        id: public
+        env:
+          REPORT_ORIGIN: ${{ vars.REPORT_ORIGIN }}
+          REPORT_DAY: ${{ inputs.day }}
+        run: |
+          day=$(node scripts/archive.mjs)
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+      - name: Publish new report assets without replacing prior files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAY: ${{ steps.public.outputs.day }}
+        run: |
+          tag="stats-$DAY"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already exists"
+            exit 0
+          fi
+          gh release create "$tag" archive/*.json --target "$GITHUB_SHA" --latest=false \
+            --title "AntiGem activity · $DAY UTC" \
+            --notes "Participating device profiles. See README for coverage, attribution and privacy limits."

@@ -1,0 +1,17 @@
+{
+  "name": "antigem-analytics",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@10.28.2",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "cf": "pnpm dlx wrangler@4.177.0",
+    "migrate:local": "pnpm run cf d1 migrations apply DB --local",
+    "dev": "pnpm run cf dev --local --test-scheduled",
+    "deploy": "node scripts/deploy.mjs",
+    "report": "node scripts/report.mjs"
+  }
+}
