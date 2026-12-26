@@ -85,6 +85,103 @@ test('closed intake, strict request contract and edge rate limit', async t => {
   assert.equal(env.sql.prepare('SELECT count(*) AS n FROM devices').get().n, 0);
 });
 
+function emptyPost(env, path, at = '2026-01-31T23:59:59Z', headers = {}) {
+  const req = new Request('https://example.invalid/v1/' + path, { method: 'POST', headers });
+  Object.defineProperty(req, 'cf', { get() { assert.fail('Unexpected country lookup'); } });
+  const read = req.headers.get.bind(req.headers);
+  req.headers.get = name => {
+    assert.notEqual(name.toLowerCase(), 'cf-connecting-ip');
+    return read(name);
+  };
+  return handle(req, env, {}, new Date(at));
+}
+
+test('decline intake defaults off and rejects extra data, browser posts and rate-limited requests', async t => {
+  const env = fixture(t);
+  assert.equal((await emptyPost(env, 'declined')).status, 503);
+  env.DECLINE_COUNTS_ENABLED = 'true';
+  assert.equal((await emptyPost({ ...env, COLLECTION_ENABLED: 'false' }, 'declined')).status, 503);
+  assert.equal((await emptyPost(env, 'declined', '2025-12-31T23:59:59Z')).status, 503);
+  assert.equal((await request(env, 'declined')).status, 404);
+  assert.equal((await emptyPost(env, 'declined?count=3')).status, 400);
+  for (const data of [{}, { count: 100 }, body(2)]) {
+    assert.equal((await request(env, 'declined', data)).status, 400);
+  }
+  for (const name of ['Authorization', 'Cookie', 'Origin', 'Referer', 'Content-Encoding', 'Content-Length']) {
+    assert.equal((await emptyPost(env, 'declined', undefined, { [name]: '1' })).status, 400);
+  }
+  env.INGRESS.limit = async () => ({ success: false });
+  assert.equal((await emptyPost(env, 'declined')).status, 429);
+  assert.equal(env.sql.prepare('SELECT count(*) AS n FROM monthly_declines').get().n, 0);
+});
+
+test('empty declines update only a monthly counter and the private report survives cleanup', async t => {
+  const env = fixture(t);
+  const summary = 'declines/summary';
+  const auth = { Authorization: 'Bearer ' + env.REPORT_TOKEN };
+  assert.equal((await emptyPost(env, summary)).status, 401);
+  assert.equal((await request(env, summary)).status, 404);
+  assert.equal((await request(env, summary, {}, undefined, true)).status, 400);
+  const initial = await emptyPost(env, summary, undefined, auth);
+  assert.deepEqual(await initial.json(), { total: 0, months: [] });
+  env.DECLINE_COUNTS_ENABLED = 'true';
+  env.INGRESS.limit = async args => {
+    assert.deepEqual(args, { key: 'declined' });
+    return { success: true };
+  };
+  const feb = '2026-02-01T00:00:00Z';
+  const responses = await Promise.all([
+    emptyPost(env, 'declined', undefined, { 'Content-Length': '0' }),
+    emptyPost(env, 'declined'), emptyPost(env, 'declined', feb)
+  ]);
+  assert.ok(responses.every(r => r.status === 204 && r.body === null));
+  assert.equal(env.sql.prepare('SELECT count(*) AS n FROM devices').get().n, 0);
+  assert.deepEqual(env.sql.prepare('SELECT * FROM monthly_declines ORDER BY month').all().map(r => ({ ...r })), [
+    { month: '2026-01', count: 2 }, { month: '2026-02', count: 1 }
+  ]);
+  env.COLLECTION_ENABLED = 'false';
+  const result = await emptyPost(env, summary, feb, auth);
+  assert.equal(result.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await result.json(), {
+    total: 3, months: [
+      { month: '2026-01', count: 2, provisional: false },
+      { month: '2026-02', count: 1, provisional: true }
+    ]
+  });
+  await prune(env, '2026-08-01');
+  const later = await emptyPost(env, summary, '2026-08-01T10:00:00Z', auth);
+  assert.equal((await later.json()).total, 3);
+});
+
+test('public decline counts cover closed, publishable months only and never increase activity', async t => {
+  const env = fixture(t);
+  env.START_DAY = '2026-01-31';
+  env.DECLINE_COUNTS_ENABLED = 'true';
+  for (let i = 0; i < 20; i++) await emptyPost(env, 'declined');
+  assert.equal((await dashboard(env.DB)).publishedDeclines, null);
+  await publishNext(env, '2026-02-01', new Date('2026-02-01T00:17:00Z'));
+  const jan = await (await request(env, 'reports/2026-01')).json();
+  assert.equal(jan.declineResponses, 20);
+  assert.equal(jan.active, null);
+  assert.equal(jan.new, null);
+  const day = await (await request(env, 'reports/2026-01-31')).json();
+  assert.equal('declineResponses' in day, false);
+  assert.equal('declineResponses' in day.rolling, false);
+  assert.equal(day.known, null);
+  await emptyPost(env, 'declined', '2026-02-14T00:00:00Z');
+  for (let i = 0; i < 21; i++) await emptyPost(env, 'declined', '2026-03-01T00:00:00Z');
+  for (let day = '2026-02-02'; day <= '2026-03-01'; day = shift(day, 1)) {
+    await publishNext(env, day, new Date(day + 'T00:17:00Z'));
+  }
+  const dashboardResponse = await (await request(env, 'summary')).json();
+  assert.equal(dashboardResponse.months[0].declineResponses, null);
+  assert.equal(dashboardResponse.publishedDeclines, 20);
+  for (let day = '2026-03-02'; day <= '2026-04-01'; day = shift(day, 1)) {
+    await publishNext(env, day, new Date(day + 'T00:17:00Z'));
+  }
+  assert.equal((await dashboard(env.DB)).publishedDeclines, 41);
+});
+
 test('first concurrent check-in wins, retries collapse and deletion works while paused', async t => {
   const env = fixture(t);
   const data = body(17, '3.0.0-beta.2');

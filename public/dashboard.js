@@ -59,6 +59,30 @@ function breakdown() {
   }
 }
 
+function showDeclines() {
+  const latest = data.months[0];
+  const labelMonth = r => r.period + (r.partial ? ' · partial' : '');
+  put('declinePeriod', latest ? labelMonth(latest) + ' UTC' : 'Latest closed month');
+  put('declineCount', number(latest?.declineResponses));
+  put('declineTotal', number(data.publishedDeclines));
+  put('declineNote', latest
+    ? `Only closed months with at least ${data.latest.threshold} reported declines contribute to this total. A dash means unavailable or withheld.`
+    : 'Monthly counts can appear after the first UTC month closes.');
+  const rows = get('declineRows');
+  rows.replaceChildren();
+  for (const r of data.months) {
+    const tr = make('tr');
+    const link = make('a', 'JSON ↗');
+    link.href = '/v1/reports/' + r.period;
+    link.setAttribute('aria-label', 'View ' + r.period + ' report JSON');
+    const cell = make('td');
+    cell.append(link);
+    tr.append(make('td', labelMonth(r)), make('td', number(r.declineResponses)), cell);
+    rows.append(tr);
+  }
+  get('declineHistory').hidden = !latest;
+}
+
 function chart() {
   if (!data?.latest) return;
   const svg = get('graph');
@@ -129,6 +153,9 @@ function exportData() {
   for (const r of data.days) {
     lines.push([r.day,r.day,'daily','all',r.active], [r.day,r.day,'first_seen','all',r.fresh]);
   }
+  for (const r of data.months) {
+    lines.push([r.from,r.to,'decline_responses','all',r.declineResponses]);
+  }
   lines.push([report.from,report.to,'active','all',report.active],
     [report.from,report.to,'first_seen','all',report.new]);
   for (const field of ['countries','versions','platforms']) {
@@ -166,6 +193,7 @@ async function load() {
     get('period').replaceChildren(new Option('Latest 30-day window', 'rolling'),
       ...data.months.map(r => new Option(r.period + (r.partial ? ' · partial' : ''), r.period)));
     get('report').hidden = get('tools').hidden = false;
+    showDeclines();
     breakdown();
     chart();
     get('notice').hidden = true;

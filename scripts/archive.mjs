@@ -49,6 +49,11 @@ async function save(period, type) {
   } else {
     check(typeof data.partial === 'boolean');
     Object.assign(doc, { partial: data.partial }, summary(data));
+    // Earlier reports have no decline field. Only monthly totals can include it.
+    if (Object.hasOwn(data, 'declineResponses')) {
+      check(count(data.declineResponses));
+      doc.declineResponses = data.declineResponses;
+    }
   }
   writeFileSync('archive/' + period + '.json', JSON.stringify(doc, null, 2) + '\n', { flag: 'wx' });
 }

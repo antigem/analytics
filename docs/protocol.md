@@ -30,6 +30,16 @@ The proposed Android token uses a dedicated, versioned AntiGem analytics namespa
 
 The server accepts an opaque token. It cannot enforce a client's derivation, consent, real use or authenticity. A stable token can link reinstalls under the same signing key and Android user on the same device. Android profile changes, factory resets and signing changes can break that link. See [Android identifier scope](https://developer.android.com/reference/android/provider/Settings.Secure#ANDROID_ID). Treat these records as pseudonymous.
 
+### POST /v1/declined
+
+This optional route is disabled by default. Explain the network request and the public monthly tally **before** the initial choice. If the feature is off, keep a decline local. The app must remain fully usable. No activity consent is required to use the app.
+
+When enabled and disclosed, record an explicit initial decline locally and attempt one empty HTTPS POST. Never read or derive a device ID for this. Use no query string, body, cookies, authorization, referrer, app-specific headers or versioned user agent. Do not follow redirects or retry, including after an ambiguous failure. Dismissal, withdrawal of earlier consent, background work and later launches never trigger a decline request. Accepting needs no separate request.
+
+The Worker rejects nonempty bodies, encoded bodies, URL parameters and requests carrying `Authorization`, `Cookie`, `Origin` or `Referer`. A successful call returns an empty 204. The Worker uses the UTC month of receipt and adds exactly one to the [monthly counter](../migrations/0003_monthly_declines.sql). The database stores only `month` and `count` for this purpose. Monthly rows remain indefinitely, with no individual event, daily history, device lookup or per-response deletion.
+
+Cloudflare handles network metadata for this connection too. This handler skips IP and country extraction entirely. A single constant limiter key allows approximately 120 attempts per minute at each [Cloudflare location](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). Bursts can result in lost reports. An empty, unauthenticated request can be repeated or fabricated. These counts describe received responses. They cannot measure distinct people, ongoing activity, consent rates or uninstalls.
+
 ### POST /v1/forget
 
 Send only the `id` field with the same token. The token is proof of possession. A normal response is identical for an absent or deleted record. Deletion remains available with intake disabled if the database and secrets are available. A later successful check-in can create a new record. Users who clear storage or change identities may lose the ability to reproduce an old token.
@@ -40,17 +50,17 @@ This removes the D1 device row and its detailed history. Already issued public a
 
 | Status | Action |
 | --- | --- |
-| 204 | Check-in accepted or already counted today, or deletion handled. No response body. |
+| 204 | Check-in accepted or already counted today, decline counted, or deletion handled. No response body. |
 | 400 | Invalid data. Do not retry unchanged. |
 | 401 | Missing or invalid operator token. Never distribute that token to clients. |
 | 404 / 405 | Unsupported route or method |
 | 422 | Estimate range exceeds 366 days or at least one required daily summary is missing |
-| 429 | Rate limit. Back off. |
+| 429 | Rate limit. Back off for check-ins and deletion. Never retry a decline. |
 | 503 | Paused, unconfigured, over quota or temporary database failure. Leave the app usable. Never present a failed deletion as successful. |
 
-## Stored data
+## Stored device data
 
-The Worker assigns the UTC day on arrival. It reads the coarse country from Cloudflare's request metadata. `ZZ` means unknown. A VPN or network gateway can change this value. It never needs a location permission. The platform handles the connection, including the IP address. A separate minute-scoped HMAC of the edge-provided IP is used for a rate limit of 120 requests per minute per key per location. Limits are approximate and shared networks can affect them. See [Cloudflare rate limits](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
+For check-ins the Worker assigns the UTC day on arrival. It reads the coarse country from Cloudflare's request metadata. `ZZ` means unknown. A VPN or network gateway can change this value. It never needs a location permission. The platform handles the connection, including the IP address. For check-ins and deletion a separate minute-scoped HMAC of the edge-provided IP is used for a rate limit of 120 requests per minute per key per location. Limits are approximate and shared networks can affect them. See [Cloudflare rate limits](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
 
 The service stores no IP, user agent, precise time of user activity, contact details, chat or code content, files or credentials in D1. Report issuance timestamps describe the report. Worker invocation logging is disabled in the checked-in configuration. This does not control Cloudflare's own infrastructure processing. Do not add request logging, tracing or analytics scripts to the collector.
 
@@ -62,8 +72,9 @@ By default, detailed range queries cover the current UTC month and three previou
 
 ## Private reports
 
-Use `Authorization: Bearer <REPORT_TOKEN>` only from a trusted operator environment. Send the inclusive UTC dates in a JSON body such as `{"from":"2026-12-01","to":"2026-12-15"}`. Avoid entering secrets in shell history. There is no route for listing devices. Individual groups can be small in private reports. Do not share these responses with sponsors.
+Use `Authorization: Bearer <REPORT_TOKEN>` only from a trusted operator environment. For range and estimate requests send the inclusive UTC dates in a JSON body such as `{"from":"2026-12-01","to":"2026-12-15"}`. Avoid entering secrets in shell history. There is no route for listing devices. Individual groups can be small in private reports. Do not share these responses with sponsors.
 
+- `POST /v1/declines/summary` takes an empty body and returns `total` and `months`. Each entry has `month`, `count` and `provisional`. Only months that received a response have rows. The current month is provisional. This total includes all recorded responses, including counts below the public threshold. An absent month cannot distinguish a pause or outage from no reports.
 - `POST /v1/range` returns exact distinct counts for accepted records still retained in the detailed window. Today's figures are provisional. A device appears in one country, version and platform per range based on its last active day in that range. The largest 100 release labels are kept separately. A private operator can calculate returning reach as active minus first seen.
 - `POST /v1/estimate` estimates distinct active profiles for 1 to 366 closed days, including older months, only when every daily summary exists. It cannot recover old arbitrary country or version slices. The result includes `approximate: true` and `estimatedActive`. Do not present an estimate as a measured count.
 
@@ -73,9 +84,11 @@ Each private sketch uses 4,096 HyperLogLog registers. For each UTC day, the Work
 
 | Endpoint | Contents |
 | --- | --- |
-| `GET /v1/summary` | Latest closed day, up to 90 daily points and 36 completed calendar summaries. The empty state has `latest: null`. |
+| `GET /v1/summary` | Latest closed day, up to 90 daily points, 36 completed calendar summaries and `publishedDeclines`. The empty state has `latest: null`. |
 | `GET /v1/reports/YYYY-MM-DD` | One closed date with daily, weekly, trailing 30-day, first-seen and known-device counts. Breakdowns refer to the trailing window. |
-| `GET /v1/reports/YYYY-MM` | Distinct profiles and breakdowns for the completed calendar month. `partial` marks a launch after the first. |
+| `GET /v1/reports/YYYY-MM` | Distinct profiles, breakdowns and the separate `declineResponses` count for the completed calendar month. `partial` marks a launch after the first. |
+
+The monthly document includes `declineResponses` only as a separate aggregate. A missing count or one below 20 appears as `null`. Earlier reports may omit the field. Daily documents, rolling reach, new devices and country, version and platform groups exclude declines. The dashboard sums only publishable monthly response counts across all archived months, including those older than the 36 shown. It returns `publishedDeclines: null` until at least one count is public. Never add these responses to participating devices. A person can decline on multiple installations or later join the active group.
 
 The last reported country, platform and version in each period get one count apiece. The lists are independent. Public access has no user-defined filters or intersections. Groups under 20 and groups outside the first 12 labels are combined. If the remainder is smaller than 20, one additional group is merged. Totals below 20 and first-seen counts with small complements are withheld as `null`. These controls reduce disclosure but do not guarantee anonymity across overlapping reports.
 

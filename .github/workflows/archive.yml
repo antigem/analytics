@@ -50,4 +50,4 @@ jobs:
           fi
           gh release create "$tag" archive/*.json --target "$GITHUB_SHA" --latest=false \
             --title "AntiGem activity · $DAY UTC" \
-            --notes "Participating device profiles. See README for coverage, attribution and privacy limits."
+            --notes "Activity covers participating devices only. Monthly decline responses can repeat and cannot be added to active devices. See README for coverage and privacy limits."

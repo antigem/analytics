@@ -21,7 +21,7 @@
   <main class="wrap">
     <section class="intro">
       <div><p class="eyebrow">Open statistics</p><h1>AntiGem audience</h1>
-      <p class="muted">Activity, release adoption and countries among participating devices.</p></div>
+      <p class="muted">Activity counts cover only devices that opted in. People can use AntiGem without sharing activity.</p></div>
       <div id="tools" hidden>
         <button id="download">Export CSV</button>
         <button id="print">Print / PDF</button>
@@ -38,6 +38,25 @@
         <section><h2>30-day active</h2><strong id="rolling"></strong><span id="rollingLabel"></span></section>
         <section><h2>Devices seen</h2><strong id="known"></strong><span id="since"></span></section>
       </div>
+      <section class="panel participation" aria-labelledby="declineTitle">
+        <div class="participationGrid">
+          <div>
+            <h2 id="declineTitle">Reported telemetry declines</h2>
+            <p class="muted">Someone can decline more than once or opt in later. Adding these responses to active devices would give a misleading audience size.</p>
+          </div>
+          <dl>
+            <div><dt id="declinePeriod">Latest closed month</dt><dd id="declineCount">—</dd></div>
+            <div><dt>All published months</dt><dd id="declineTotal">—</dd></div>
+          </dl>
+        </div>
+        <p class="muted" id="declineNote"></p>
+        <details id="declineHistory" hidden>
+          <summary>Monthly decline responses</summary>
+          <div class="scroll">
+            <table><thead><tr><th>UTC month</th><th>Responses</th><th>Report</th></tr></thead><tbody id="declineRows"></tbody></table>
+          </div>
+        </details>
+      </section>
       <section class="panel trend">
         <div class="row"><h2>Activity over time</h2><div class="controls">
           <select id="metric" aria-label="Metric"><option value="active">Daily active</option><option value="weekly">Weekly active</option><option value="monthly">30-day active</option><option value="fresh">First seen</option></select>
@@ -65,6 +84,7 @@
       <h2>How to read these figures</h2>
       <p>A participating device profile counts once if it checks in while AntiGem is open during the selected UTC period. Its last reported version and approximate network country in that period determine its group. A VPN can change that country.</p>
       <p>First seen means the service received its first check-in from that device. The total includes known inactive profiles. Deletion, offline use, resets, missing reports, multiple devices and voluntary participation all affect the figures. These counts cannot establish unique people, installed copies or sponsor impressions.</p>
+      <p>Each empty decline request adds one response to a monthly count. It carries no device ID. A missed request, reinstall or fabricated request can change the count. The service cannot tell whether someone who declined is still active or calculate an opt-in rate.</p>
       <p>Small groups are combined or withheld. A dash means a value is unavailable or withheld. Early windows can cover fewer than seven or thirty days. Check-ins are self-reported and cannot independently prove audience size.</p>
       <a href="https://github.com/antigem/analytics/blob/main/docs/protocol.md">Data and retention policy ↗</a>
     </section>

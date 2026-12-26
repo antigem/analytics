@@ -13,6 +13,7 @@
   },
   "vars": {
     "COLLECTION_ENABLED": "false",
+    "DECLINE_COUNTS_ENABLED": "false",
     "START_DAY": "",
     "HISTORY_MONTHS": "3",
     "SOURCE_REVISION": "local"

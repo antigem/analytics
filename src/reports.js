@@ -108,7 +108,12 @@ export async function buildDocuments(env, day, now) {
   if (shift(day, 1).endsWith('-01')) {
     const first = monthStart(day);
     const summary = publishable(await audience(db, later(first), day));
-    documents.push({ ...info, type: 'monthly', period: day.slice(0, 7), partial: since > first, ...summary });
+    const period = day.slice(0, 7);
+    const row = await db.prepare('SELECT count FROM monthly_declines WHERE month=?').bind(period).first();
+    documents.push({
+      ...info, type: 'monthly', period, partial: since > first, ...summary,
+      declineResponses: threshold(row?.count ?? 0)
+    });
   }
   return documents;
 }
@@ -141,14 +146,17 @@ export async function dashboard(db) {
       json_extract(document,'$.active') AS active, json_extract(document,'$.new') AS fresh,
       json_extract(document,'$.weekly') AS weekly, json_extract(document,'$.rolling.active') AS monthly
     FROM reports WHERE length(period)=10 ORDER BY period DESC LIMIT 90`).all();
-  if (!days.length) return { latest: null, days: [], months: [] };
+  if (!days.length) return { latest: null, days: [], months: [], publishedDeclines: null };
   const latest = await db.prepare('SELECT document FROM reports WHERE period=?').bind(days[0].day).first();
-  const { results: months } = await db.prepare(
-    'SELECT document FROM reports WHERE length(period)=7 ORDER BY period DESC LIMIT 36'
-  ).all();
+  // Sum only released counts, including older reports outside the display
+  // window. A total taken from the live counter would expose hidden months.
+  const { results: months } = await db.prepare(`SELECT document,
+      sum(json_extract(document, '$.declineResponses')) OVER () AS publishedDeclines
+    FROM reports WHERE length(period)=7 ORDER BY period DESC LIMIT 36`).all();
   return {
     latest: JSON.parse(latest.document),
     days: days.reverse(),
+    publishedDeclines: months[0]?.publishedDeclines ?? null,
     months: months.map(row => JSON.parse(row.document))
   };
 }

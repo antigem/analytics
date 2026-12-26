@@ -52,6 +52,7 @@ jobs:
           DEVICE_PEPPER: ${{ secrets.DEVICE_PEPPER }}
           REPORT_TOKEN: ${{ secrets.REPORT_TOKEN }}
           COLLECTION_ENABLED: ${{ vars.COLLECTION_ENABLED }}
+          DECLINE_COUNTS_ENABLED: ${{ vars.DECLINE_COUNTS_ENABLED }}
           START_DAY: ${{ vars.START_DAY }}
           HISTORY_MONTHS: ${{ vars.HISTORY_MONTHS }}
         run: node scripts/deploy.mjs "$OPERATION"

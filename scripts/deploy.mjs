@@ -31,8 +31,10 @@ if (process.argv[2] === 'create') {
 if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(env.D1_DATABASE_ID ?? '') ||
     env.D1_DATABASE_ID === config.d1_databases[0].database_id) throw new Error('Set D1_DATABASE_ID.');
 if (!ready(env)) throw new Error('Set two distinct 32-byte lowercase hex secrets.');
-if (env.COLLECTION_ENABLED && !['true', 'false'].includes(env.COLLECTION_ENABLED)) {
-  throw new Error('COLLECTION_ENABLED must be true or false.');
+for (const flag of ['COLLECTION_ENABLED', 'DECLINE_COUNTS_ENABLED']) {
+  if (env[flag] && !['true', 'false'].includes(env[flag])) {
+    throw new Error(flag + ' must be true or false.');
+  }
 }
 if (env.COLLECTION_ENABLED === 'true' && !validDay(env.START_DAY)) throw new Error('Set START_DAY first.');
 if (env.START_DAY && !validDay(env.START_DAY)) throw new Error('Invalid START_DAY.');
@@ -44,6 +46,7 @@ config.d1_databases[0].database_id = env.D1_DATABASE_ID;
 Object.assign(config.vars, {
   START_DAY: env.START_DAY || '',
   COLLECTION_ENABLED: env.COLLECTION_ENABLED || 'false',
+  DECLINE_COUNTS_ENABLED: env.DECLINE_COUNTS_ENABLED || 'false',
   HISTORY_MONTHS: env.HISTORY_MONTHS || '3',
   SOURCE_REVISION: env.GITHUB_SHA
 });

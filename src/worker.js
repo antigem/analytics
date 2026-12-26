@@ -4,6 +4,7 @@ import { isoDay, validDay, validWindow } from './calendar.js';
 import { checkIn, forget, keyed, prune } from './storage.js';
 import { audience, dashboard, publishNext } from './reports.js';
 import { historical } from './sketch.js';
+import { countDecline, declineSummary } from './declines.js';
 
 const PLATFORMS = new Set(['android', 'linux', 'windows', 'macos']);
 const RELEASE = /^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})(?:-(alpha|beta|rc)\.[1-9]\d{0,3})?$/;
@@ -40,6 +41,26 @@ async function readBody(request) {
   }
 }
 
+// Content-Length can be absent on a streamed POST. Do not buffer its payload.
+async function emptyBody(request) {
+  const length = request.headers.get('content-length');
+  if (request.headers.has('content-encoding') || (length !== null && length !== '0')) return false;
+  if (!request.body) return true;
+  const reader = request.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      if (value.byteLength) {
+        await reader.cancel();
+        return false;
+      }
+    }
+  } catch {
+    return false;
+  }
+}
+
 function authorized(request, env) {
   const value = request.headers.get('authorization') ?? '';
   return /^Bearer [a-f0-9]{64}$/.test(value) &&
@@ -49,6 +70,11 @@ function authorized(request, env) {
 async function post(request, path, env, now) {
   const today = isoDay(now);
   if (!ready(env)) return fail(503);
+  if (path === '/v1/declines/summary') {
+    if (!authorized(request, env)) return fail(401);
+    if (!await emptyBody(request)) return fail(400);
+    return Response.json(await declineSummary(env.DB, today.slice(0, 7)), { headers: PRIVATE });
+  }
   if (path === '/v1/range' || path === '/v1/estimate') {
     if (!authorized(request, env)) return fail(401);
     const range = await readBody(request);
@@ -63,9 +89,21 @@ async function post(request, path, env, now) {
     const report = await audience(env.DB, range.from, range.to);
     return Response.json({ ...report, provisional: range.to === today }, { headers: PRIVATE });
   }
-  if (path !== '/v1/check-in' && path !== '/v1/forget') return fail(404);
-  if (path === '/v1/check-in' && (env.COLLECTION_ENABLED !== 'true' ||
+  if (path !== '/v1/check-in' && path !== '/v1/declined' && path !== '/v1/forget') return fail(404);
+  if (path !== '/v1/forget' && (env.COLLECTION_ENABLED !== 'true' ||
       !validDay(env.START_DAY) || today < env.START_DAY)) return fail(503);
+
+  // Exit before reading any device, IP or country data. All declines use
+  // one limiter key per edge location, regardless of the source.
+  if (path === '/v1/declined') {
+    if (env.DECLINE_COUNTS_ENABLED !== 'true') return fail(503);
+    if (['authorization', 'cookie', 'origin', 'referer'].some(name => request.headers.has(name)) ||
+        !await emptyBody(request)) return fail(400);
+    const { success } = await env.INGRESS.limit({ key: 'declined' });
+    if (!success) return fail(429);
+    await countDecline(env.DB, today.slice(0, 7));
+    return new Response(null, { status: 204, headers: PRIVATE });
+  }
 
   // Use only the edge-provided source for coarse abuse control. This value
   // never goes to D1. The limiter is local to a Cloudflare location.
